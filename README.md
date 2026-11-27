@@ -231,6 +231,17 @@ powershell -ExecutionPolicy Bypass -File .\start-public-demo.ps1
 
 ---
 
+## 更新日志
+
+详细版本记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+- **2026-11-27 v1.3.0**：转写进度可视化、无效科室过滤、手机端官方渠道修复。
+- **2026-11-27 v1.2.0**：会话式问诊记录、详情/继续提问、后台按会话聚合、编辑资料页、官网入口。
+- **2026-11-27 v1.1.0**：large-v3 重转写 #5/#6/#9/#10，知识库 14 篇 / 158 段。
+- **2026-11-27 v1.0.0**：青芽齿间 Web 版首发（同济 AI + 本地知识库 + 数据后台）。
+
+---
+
 ## 相关
 
 - 主仓库（小程序端）：<https://github.com/Submariner-Dong/Navigation>
