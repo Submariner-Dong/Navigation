@@ -61,6 +61,7 @@ function log(record = {}) {
     id: `q_${now.getTime()}_${crypto.randomBytes(3).toString('hex')}`,
     ts: now.toISOString(),
     userId: sanitizeUserId(record.userId),
+    sessionId: String(record.sessionId || record.conversationId || '').slice(0, 80),
     mode: record.mode === 'expert' ? 'expert' : 'diagnosis',
     doctorName: record.doctorName || '',
     department: record.department || '',
@@ -162,6 +163,7 @@ function readEntries(options = {}) {
 function getStats(entries) {
   const today = dateKey(new Date());
   const users = new Set();
+  const sessions = new Set();
   let diagnosis = 0;
   let expert = 0;
   let kbMiss = 0;
@@ -172,6 +174,7 @@ function getStats(entries) {
 
   for (const e of entries) {
     users.add(e.userId || 'anonymous');
+    sessions.add(e.sessionId || e.conversationId || e.id);
     if (e.mode === 'expert') expert++;
     else diagnosis++;
     if (e.success) success++;
@@ -189,6 +192,7 @@ function getStats(entries) {
     total: entries.length,
     today: entries.filter((e) => String(e.ts).slice(0, 10) === today).length,
     uniqueUsers: users.size,
+    sessions: sessions.size,
     diagnosis,
     expert,
     kbMiss,
@@ -215,6 +219,39 @@ function getTopQuestions(entries, limit = 10) {
   return [...map.values()].sort((a, b) => b.count - a.count).slice(0, limit);
 }
 
+function groupSessions(entries) {
+  const map = new Map();
+  for (const e of entries) {
+    const sid = e.sessionId || e.conversationId || e.id;
+    if (!map.has(sid)) {
+      map.set(sid, {
+        sessionId: sid,
+        userId: e.userId,
+        mode: e.mode,
+        doctorName: e.doctorName || '',
+        department: e.department || '',
+        startTs: e.ts,
+        endTs: e.ts,
+        messages: []
+      });
+    }
+    const s = map.get(sid);
+    s.messages.push(e);
+    if (String(e.ts) < String(s.startTs)) s.startTs = e.ts;
+    if (String(e.ts) > String(s.endTs)) s.endTs = e.ts;
+    if (e.mode === 'expert' && e.doctorName) s.doctorName = e.doctorName;
+    if (e.department) s.department = e.department;
+  }
+
+  return [...map.values()]
+    .map((s) => ({
+      ...s,
+      count: s.messages.length,
+      messages: s.messages.sort((a, b) => String(a.ts).localeCompare(String(b.ts)))
+    }))
+    .sort((a, b) => String(b.endTs).localeCompare(String(a.endTs)));
+}
+
 function csvEscape(value) {
   const s = String(value == null ? '' : value).replace(/"/g, '""');
   return `"${s}"`;
@@ -224,6 +261,7 @@ function toCsv(entries) {
   const headers = [
     '时间',
     '匿名用户',
+    '会话ID',
     '模式',
     '医生',
     '科室',
@@ -245,6 +283,7 @@ function toCsv(entries) {
     return [
       e.ts,
       e.userId,
+      e.sessionId || '',
       e.mode === 'expert' ? '专家咨询' : '智能分诊',
       e.doctorName,
       e.department,
@@ -298,6 +337,7 @@ module.exports = {
   readEntries,
   getStats,
   getTopQuestions,
+  groupSessions,
   toCsv,
   toMarkdown,
   redact,

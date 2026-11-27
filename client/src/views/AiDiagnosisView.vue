@@ -178,13 +178,14 @@
 
 <script setup>
 import { ref, computed, nextTick, onMounted, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import imageConfig from '@/config/imageConfig';
 import UserDataManager from '@/utils/userDataManager';
 import { showToast, showModal } from '@/utils/toast';
 import { aiDiagnosis, aiExpert } from '@/api/ai';
 
 const router = useRouter();
+const route = useRoute();
 const images = imageConfig;
 
 // ===== 专家列表（可扩展）=====
@@ -210,6 +211,8 @@ const expertConversationId = ref('');
 const chatRef = ref(null);
 const userAvatar = ref('🦷');
 const aiStatus = ref(null);
+const currentSessionId = ref('');
+const sessionCreatedAt = ref('');
 
 const aiStatusText = computed(() => {
   if (!aiStatus.value) return '';
@@ -249,10 +252,73 @@ const inputPlaceholder = computed(() =>
 );
 
 // ===== 生命周期 =====
+const WELCOME_DIAGNOSIS = '您好，我是智能分诊助手，请描述您的症状，我将为您推荐合适的科室。';
+
+function newSession(mode = chatMode.value) {
+  currentSessionId.value = `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  sessionCreatedAt.value = new Date().toISOString();
+  messages.value = [];
+  expertConversationId.value = '';
+  recommendedDepartment.value = '';
+}
+
+function syncSession(extra = {}) {
+  if (!currentSessionId.value) newSession(chatMode.value);
+  const msgs = messages.value.map((m) => ({
+    role: m.type === 'user' ? 'user' : 'ai',
+    content: m.content,
+    timestamp: m.timestamp || new Date().toISOString()
+  }));
+  const lastUser = [...msgs].reverse().find((m) => m.role === 'user');
+  const lastAi = [...msgs].reverse().find((m) => m.role === 'ai');
+
+  const session = {
+    id: currentSessionId.value,
+    sessionId: currentSessionId.value,
+    type: chatMode.value,
+    doctorName: chatMode.value === 'expert' ? (selectedDoctor.value && selectedDoctor.value.name) || '' : '',
+    department:
+      chatMode.value === 'expert'
+        ? (selectedDoctor.value && selectedDoctor.value.department) || ''
+        : recommendedDepartment.value || '',
+    conversationId: expertConversationId.value || '',
+    messages: msgs,
+    symptoms: lastUser ? lastUser.content : '',
+    result: lastAi ? lastAi.content : '',
+    severity: '',
+    suggestions: [],
+    createdAt: sessionCreatedAt.value || new Date().toISOString(),
+    ...extra
+  };
+  UserDataManager.saveConsultationSession(session);
+}
+
 onMounted(() => {
   const userInfo = UserDataManager.getUserInfo();
   userAvatar.value = userInfo.avatarUrl && userInfo.avatarUrl.length <= 4 ? userInfo.avatarUrl : '🦷';
-  addMessage('您好，我是智能分诊助手，请描述您的症状，我将为您推荐合适的科室。', 'ai');
+
+  const sid = route.query.session ? String(route.query.session) : '';
+  const saved = sid ? UserDataManager.getConsultationSession(sid) : null;
+
+  if (saved) {
+    currentSessionId.value = saved.id;
+    sessionCreatedAt.value = saved.createdAt || saved.updatedAt || new Date().toISOString();
+    chatMode.value = saved.type === 'expert' ? 'expert' : 'diagnosis';
+    messages.value = (saved.messages || []).map((m) => ({
+      type: m.role === 'user' ? 'user' : 'ai',
+      content: m.content,
+      timestamp: m.timestamp
+    }));
+    expertConversationId.value = saved.conversationId || '';
+    recommendedDepartment.value = saved.department || '';
+    if (saved.type === 'expert') {
+      selectedDoctor.value = doctors.find((d) => d.name === saved.doctorName) || doctors[0] || null;
+      if (!selectedDoctor.value) showDoctorList.value = true;
+    }
+  } else {
+    newSession('diagnosis');
+    addMessage(WELCOME_DIAGNOSIS, 'ai');
+  }
 
   fetch('/api/config')
     .then((res) => res.json())
@@ -277,35 +343,35 @@ function scrollToBottom() {
 }
 
 function addMessage(content, type, extra = {}) {
-  messages.value.push({ content, type, ...extra });
+  messages.value.push({ content, type, timestamp: new Date().toISOString(), ...extra });
 }
 
 // ===== 模式切换 =====
 function switchMode(mode) {
   if (mode === chatMode.value) return;
 
+  chatMode.value = mode;
   if (mode === 'expert') {
-    chatMode.value = 'expert';
+    newSession('expert');
     if (!selectedDoctor.value) {
       showDoctorList.value = true;
     } else {
       resetExpertWelcome();
     }
   } else {
-    // 切回分诊模式
-    chatMode.value = 'diagnosis';
-    messages.value = [];
-    recommendedDepartment.value = '';
     selectedDoctor.value = null;
-    expertConversationId.value = '';
-    addMessage('您好，我是智能分诊助手，请描述您的症状，我将为您推荐合适的科室。', 'ai');
+    newSession('diagnosis');
+    addMessage(WELCOME_DIAGNOSIS, 'ai');
   }
 }
 
 function resetExpertWelcome() {
   const doc = selectedDoctor.value;
-  messages.value = [];
-  expertConversationId.value = '';
+  newSession('expert');
+  if (!doc) {
+    showDoctorList.value = true;
+    return;
+  }
   const welcome = `您好！我是${doc.department}的${doc.title}${doc.name}。\n\n${doc.description}\n\n请问有什么我可以帮您的？`;
   addMessage(welcome, 'ai');
 }
@@ -340,7 +406,8 @@ async function sendDiagnosisMessage() {
       systemPrompt: SYSTEM_PROMPT,
       messages: history,
       userMessage: `当前患者症状描述：${text}`,
-      userId: getWebUserId()
+      userId: getWebUserId(),
+      sessionId: currentSessionId.value
     });
 
     if (!res.success) {
@@ -362,8 +429,20 @@ async function sendDiagnosisMessage() {
       recommendedDepartment.value = parsed.department;
     }
 
-    // 保存问诊记录
-    saveDiagnosisRecord(text, parsed);
+    // 保存到当前会话（同一会话多轮问答只保留一条记录）
+    syncSession({
+      department: parsed.department,
+      severity: parsed.severity,
+      suggestions: parsed.suggestions || []
+    });
+
+    if (parsed.department) {
+      UserDataManager.addCommonDepartment({
+        id: parsed.department,
+        name: parsed.department,
+        timestamp: new Date().toISOString()
+      });
+    }
 
     // 严重程度提醒
     if (parsed.severity === 'severe') {
@@ -380,6 +459,7 @@ async function sendDiagnosisMessage() {
     const fallback = localFallback(text);
     addMessage(fallback.reason, 'ai');
     recommendedDepartment.value = fallback.department;
+    syncSession({ department: fallback.department });
   } finally {
     loading.value = false;
   }
@@ -387,7 +467,7 @@ async function sendDiagnosisMessage() {
 
 // 构建对话历史（截断最近 10 条，防止 token 无限累积）
 function buildMessageHistory() {
-  const recent = messages.value.slice(1).slice(-10);
+  const recent = messages.value.slice(-10);
   const history = [];
   for (const msg of recent) {
     if (msg.type === 'user') {
@@ -473,28 +553,6 @@ function localFallback(symptoms) {
 }
 
 // 保存问诊记录
-function saveDiagnosisRecord(symptoms, result) {
-  try {
-    UserDataManager.addAiDiagnosisRecord({
-      type: 'diagnosis',
-      timestamp: new Date().toISOString(),
-      symptoms,
-      department: result.department,
-      severity: result.severity,
-      result: result.reason,
-      suggestions: result.suggestions
-    });
-
-    UserDataManager.addCommonDepartment({
-      id: result.department,
-      name: result.department,
-      timestamp: new Date().toISOString()
-    });
-  } catch (e) {
-    console.error('保存问诊记录失败:', e);
-  }
-}
-
 function saveRecommendedDept() {
   if (!recommendedDepartment.value) return;
   UserDataManager.addCommonDepartment({
@@ -530,7 +588,8 @@ async function sendExpertMessage() {
       conversationId: expertConversationId.value || '',
       userId: getWebUserId(),
       doctorName: selectedDoctor.value.name,
-      department: selectedDoctor.value.department
+      department: selectedDoctor.value.department,
+      sessionId: currentSessionId.value
     });
 
     if (!res.success) {
@@ -543,15 +602,11 @@ async function sendExpertMessage() {
       expertConversationId.value = res.conversationId;
     }
 
-    // 专家咨询也记入问诊记录，方便在「我的」里回看
-    UserDataManager.addAiDiagnosisRecord({
-      type: 'expert',
-      symptoms: text,
+    // 同一会话的多轮问答只保留一条问诊记录
+    syncSession({
+      conversationId: res.conversationId || expertConversationId.value,
       department: selectedDoctor.value.department,
-      doctorName: selectedDoctor.value.name,
-      severity: '',
-      result: res.content,
-      suggestions: []
+      doctorName: selectedDoctor.value.name
     });
 
     if (isNewSession) {

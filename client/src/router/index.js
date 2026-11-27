@@ -32,6 +32,18 @@ const routes = [
     meta: { title: '我的', tab: 'profile' }
   },
   {
+    path: '/profile/edit',
+    name: 'profile-edit',
+    component: () => import('@/views/EditProfileView.vue'),
+    meta: { title: '编辑资料' }
+  },
+  {
+    path: '/profile/consultation/:id',
+    name: 'consultation-detail',
+    component: () => import('@/views/ConsultationDetailView.vue'),
+    meta: { title: '问诊详情' }
+  },
+  {
     path: '/ai',
     name: 'ai',
     component: () => import('@/views/AiDiagnosisView.vue'),

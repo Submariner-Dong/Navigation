@@ -45,9 +45,13 @@ router.get('/status', (req, res) => {
 
 // ==================== 智能分诊 ====================
 router.post('/diagnosis', async (req, res) => {
-  const { systemPrompt, messages, userMessage, temperature, maxTokens, userId } = req.body || {};
+  const { systemPrompt, messages, userMessage, temperature, maxTokens, userId, sessionId } = req.body || {};
   const startedAt = Date.now();
-  const queryText = userMessage || (Array.isArray(messages) ? [...messages].reverse().find((m) => m && m.role === 'user')?.content : '') || '';
+  const rawQuery =
+    userMessage ||
+    (Array.isArray(messages) ? [...messages].reverse().find((m) => m && m.role === 'user')?.content : '') ||
+    '';
+  const queryText = String(rawQuery).replace(/^当前患者症状描述：/, '').trim();
 
   const requestMessages = [];
   if (systemPrompt) requestMessages.push({ role: 'system', content: clamp(systemPrompt, 4000) });
@@ -81,6 +85,7 @@ router.post('/diagnosis', async (req, res) => {
 
     questionLog.log({
       userId,
+      sessionId,
       mode: 'diagnosis',
       query: queryText,
       answer: r.content,
@@ -106,6 +111,7 @@ router.post('/diagnosis', async (req, res) => {
   } catch (error) {
     questionLog.log({
       userId,
+      sessionId,
       mode: 'diagnosis',
       query: queryText,
       answer: '',
@@ -156,7 +162,7 @@ router.post('/expert', async (req, res) => {
 });
 
 async function handleLocalExpert(req, res) {
-  const { query, conversationId, userId, doctorName, department } = req.body || {};
+  const { query, conversationId, userId, doctorName, department, sessionId } = req.body || {};
   const startedAt = Date.now();
   const doctor = sanitizeName(doctorName) || '专家';
   const cid = conversationId || conversations.create();
@@ -226,6 +232,7 @@ async function handleLocalExpert(req, res) {
 
   questionLog.log({
     userId,
+    sessionId: sessionId || cid,
     mode: 'expert',
     doctorName: doctor,
     department: department || '',

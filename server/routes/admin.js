@@ -51,6 +51,7 @@ router.get('/questions', (req, res) => {
   return res.json({
     success: true,
     entries,
+    sessions: questionLog.groupSessions(entries),
     stats: questionLog.getStats(entries),
     topQuestions: questionLog.getTopQuestions(entries, 10),
     filters: { days, mode, q, limit }
@@ -73,6 +74,7 @@ router.get('/stats', (req, res) => {
   const entries = questionLog.readEntries({ days, limit: 5000 });
   return res.json({
     success: true,
+    sessions: questionLog.groupSessions(entries),
     stats: questionLog.getStats(entries),
     topQuestions: questionLog.getTopQuestions(entries, 10)
   });

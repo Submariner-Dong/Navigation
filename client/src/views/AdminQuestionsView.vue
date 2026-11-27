@@ -27,7 +27,8 @@
 
       <template v-else>
         <section class="admin-stats">
-          <div class="admin-stat"><span class="admin-stat__num">{{ stats.total }}</span><span class="admin-stat__label">问答总数</span></div>
+          <div class="admin-stat"><span class="admin-stat__num">{{ stats.sessions }}</span><span class="admin-stat__label">问诊会话</span></div>
+          <div class="admin-stat"><span class="admin-stat__num">{{ stats.total }}</span><span class="admin-stat__label">问答条数</span></div>
           <div class="admin-stat"><span class="admin-stat__num">{{ stats.today }}</span><span class="admin-stat__label">今日</span></div>
           <div class="admin-stat"><span class="admin-stat__num">{{ stats.uniqueUsers }}</span><span class="admin-stat__label">匿名用户</span></div>
           <div class="admin-stat"><span class="admin-stat__num">{{ stats.diagnosis }}</span><span class="admin-stat__label">智能分诊</span></div>
@@ -73,36 +74,44 @@
         </section>
 
         <section class="admin-list">
-          <article v-for="item in entries" :key="item.id" class="admin-item">
+          <article v-for="session in sessions" :key="session.sessionId" class="admin-item">
             <header class="admin-item__head">
-              <span class="admin-tag" :class="item.mode === 'expert' ? 'admin-tag--blue' : 'admin-tag--green'">
-                {{ item.mode === 'expert' ? '专家咨询' : '智能分诊' }}
+              <span class="admin-tag" :class="session.mode === 'expert' ? 'admin-tag--blue' : 'admin-tag--green'">
+                {{ session.mode === 'expert' ? '专家咨询' : '智能分诊' }}
               </span>
-              <span v-if="item.doctorName" class="admin-tag admin-tag--soft">{{ item.doctorName }}</span>
-              <span class="admin-item__time">{{ formatTime(item.ts) }}</span>
+              <span v-if="session.doctorName" class="admin-tag admin-tag--soft">{{ session.doctorName }}</span>
+              <span v-if="session.department" class="admin-tag admin-tag--soft">{{ session.department }}</span>
+              <span class="admin-item__time">{{ formatTime(session.startTs) }} · {{ session.count }} 轮</span>
             </header>
 
-            <p class="admin-item__query">{{ item.query }}</p>
+            <p class="admin-item__query">{{ firstQuery(session) }}</p>
 
             <div class="admin-item__meta">
-              <span>匿名 {{ shortUser(item.userId) }}</span>
-              <span>{{ item.answerMode || '-' }}</span>
-              <span>命中 {{ item.referencesCount }} 段</span>
-              <span v-if="item.topScore">最高 {{ (item.topScore * 100).toFixed(0) }}%</span>
-              <span>{{ item.latencyMs }}ms</span>
-              <span v-if="!item.success" class="admin-bad">失败 {{ item.code }}</span>
+              <span>匿名 {{ shortUser(session.userId) }}</span>
+              <span>会话 {{ shortUser(session.sessionId) }}</span>
+              <span>共 {{ session.count }} 轮问答</span>
             </div>
 
             <details class="admin-item__details">
-              <summary>查看回答与引用</summary>
-              <p class="admin-answer">{{ displayAnswer(item) }}</p>
-              <div v-if="item.references && item.references.length" class="admin-refs">
-                <p v-for="(r, i) in item.references" :key="i">《{{ r.documentName }}》 · {{ (r.score * 100).toFixed(0) }}%</p>
+              <summary>展开 {{ session.count }} 轮问答</summary>
+              <div v-for="(msg, idx) in session.messages" :key="msg.id" class="admin-session__qa">
+                <p class="admin-session__q"><b>问 {{ idx + 1 }}</b>{{ msg.query }}</p>
+                <p class="admin-answer">{{ displayAnswer(msg) }}</p>
+                <div class="admin-item__meta">
+                  <span>{{ msg.answerMode || '-' }}</span>
+                  <span>命中 {{ msg.referencesCount }} 段</span>
+                  <span v-if="msg.topScore">最高 {{ (msg.topScore * 100).toFixed(0) }}%</span>
+                  <span>{{ msg.latencyMs }}ms</span>
+                  <span v-if="!msg.success" class="admin-bad">失败 {{ msg.code }}</span>
+                </div>
+                <div v-if="msg.references && msg.references.length" class="admin-refs">
+                  <p v-for="(r, i) in msg.references" :key="i">《{{ r.documentName }}》 · {{ (r.score * 100).toFixed(0) }}%</p>
+                </div>
               </div>
             </details>
           </article>
 
-          <div v-if="!entries.length" class="admin-empty">
+          <div v-if="!sessions.length" class="admin-empty">
             还没有记录。去 AI 问诊或专家咨询提几个问题，再回来刷新。
           </div>
         </section>
@@ -117,7 +126,7 @@ import TopBar from '@/components/TopBar.vue';
 
 const token = ref(sessionStorage.getItem('adminToken') || '');
 const tokenInput = ref('');
-const entries = ref([]);
+const sessions = ref([]);
 const stats = ref({});
 const topQuestions = ref([]);
 const days = ref(7);
@@ -148,7 +157,7 @@ async function load() {
       }
       throw new Error(data.error || `请求失败 (${res.status})`);
     }
-    entries.value = data.entries || [];
+    sessions.value = data.sessions || [];
     stats.value = data.stats || {};
     topQuestions.value = data.topQuestions || [];
   } catch (e) {
@@ -168,7 +177,7 @@ function logout() {
   token.value = '';
   tokenInput.value = '';
   sessionStorage.removeItem('adminToken');
-  entries.value = [];
+  sessions.value = [];
   stats.value = {};
   topQuestions.value = [];
 }
@@ -200,6 +209,11 @@ function formatTime(ts) {
 
 function shortUser(id) {
   return String(id || 'anonymous').slice(-4);
+}
+
+function firstQuery(session) {
+  const first = (session.messages || [])[0];
+  return first ? first.query : '';
 }
 
 function displayAnswer(item) {
@@ -316,7 +330,7 @@ onMounted(() => {
 
 .admin-stats {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 10px;
   margin-bottom: 14px;
 }
@@ -534,6 +548,35 @@ onMounted(() => {
   font-size: 11.5px;
   color: var(--ink-4);
   line-height: 1.8;
+}
+
+.admin-session__qa {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.admin-session__qa:first-child {
+  margin-top: 10px;
+  padding-top: 0;
+  border-top: none;
+}
+
+.admin-session__q {
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--ink);
+  line-height: 1.7;
+}
+
+.admin-session__q b {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: var(--brand-tint);
+  color: var(--brand-deep);
+  font-size: 10.5px;
 }
 
 .admin-empty {

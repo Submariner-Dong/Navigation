@@ -59,6 +59,9 @@ function loadUserData() {
     }
 
     const mergedData = mergeWithDefault(JSON.parse(raw));
+    if (migrateConsultationSessions(mergedData)) {
+      saveUserData(mergedData);
+    }
     userDataCache = mergedData;
     cacheTimestamp = Date.now();
     return mergedData;
@@ -112,6 +115,57 @@ function mergeWithDefault(storedData) {
   return result;
 }
 
+// 把旧的“一问一记录”迁移成“一次会话一条记录”
+function createSessionFromRecord(record) {
+  const ts = record.timestamp || new Date().toISOString();
+  const messages = [];
+  if (record.symptoms) messages.push({ role: 'user', content: record.symptoms, timestamp: ts });
+  if (record.result) messages.push({ role: 'ai', content: record.result, timestamp: ts });
+  const id = record.id || `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  return {
+    ...record,
+    id,
+    sessionId: record.sessionId || id,
+    type: record.type || 'diagnosis',
+    messages,
+    createdAt: record.createdAt || ts,
+    updatedAt: record.updatedAt || ts
+  };
+}
+
+function migrateConsultationSessions(data) {
+  let changed = false;
+  const list = data && data.medicalData && data.medicalData.aiDiagnosisHistory;
+  if (!Array.isArray(list)) return false;
+
+  for (let i = 0; i < list.length; i++) {
+    const record = list[i];
+    if (!record || typeof record !== 'object') continue;
+
+    if (!Array.isArray(record.messages) || record.messages.length === 0) {
+      list[i] = createSessionFromRecord(record);
+      changed = true;
+      continue;
+    }
+
+    if (!record.id || !record.sessionId) {
+      const id = record.id || `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      record.id = id;
+      record.sessionId = record.sessionId || id;
+      changed = true;
+    }
+    if (!record.createdAt) {
+      record.createdAt = record.timestamp || record.updatedAt || new Date().toISOString();
+      changed = true;
+    }
+    if (!record.updatedAt) {
+      record.updatedAt = record.createdAt;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 // === 用户信息操作 ===
 
 function updateUserInfo(userInfo) {
@@ -142,6 +196,35 @@ function addAiDiagnosisRecord(record) {
 
 function getAiDiagnosisHistory() {
   return loadUserData().medicalData.aiDiagnosisHistory;
+}
+
+// === 会话式问诊记录 ===
+
+function saveConsultationSession(session) {
+  if (!session || !session.id) return false;
+  const data = loadUserData();
+  const list = data.medicalData.aiDiagnosisHistory;
+  const idx = list.findIndex((s) => String(s.id) === String(session.id) || String(s.sessionId) === String(session.id));
+  const normalized = {
+    ...session,
+    sessionId: session.sessionId || session.id,
+    updatedAt: new Date().toISOString()
+  };
+  if (!normalized.createdAt) normalized.createdAt = normalized.updatedAt;
+
+  if (idx >= 0) list[idx] = normalized;
+  else list.unshift(normalized);
+  if (list.length > 100) list.length = 100;
+  return saveUserData(data);
+}
+
+function getConsultationSession(id) {
+  if (!id) return null;
+  return (
+    loadUserData().medicalData.aiDiagnosisHistory.find(
+      (s) => String(s.id) === String(id) || String(s.sessionId) === String(id)
+    ) || null
+  );
 }
 
 function deleteAiDiagnosisRecord(id) {
@@ -311,6 +394,8 @@ export default {
   getUserInfo,
   addAiDiagnosisRecord,
   getAiDiagnosisHistory,
+  saveConsultationSession,
+  getConsultationSession,
   deleteAiDiagnosisRecord,
   addSelfCheckRecord,
   getSelfCheckRecords,

@@ -93,17 +93,23 @@
             </button>
           </div>
           <div v-else class="record-list">
-            <div v-for="item in diagnosisList" :key="item.id" class="record-item">
+            <div
+              v-for="item in diagnosisList"
+              :key="item.id"
+              class="record-item record-item--clickable"
+              @click="openSession(item)"
+            >
               <div class="record-item__head">
                 <span class="tag tag--blue">
                   {{ item.type === 'expert' ? `专家咨询 · ${item.doctorName || '专家'}` : (item.department || '待分诊') }}
                 </span>
-                <span class="record-item__time">{{ formatTime(item.timestamp) }}</span>
+                <span class="record-item__time">{{ formatTime(item.updatedAt || item.timestamp) }}</span>
               </div>
-              <p class="record-item__symptoms">{{ item.symptoms }}</p>
-              <p class="record-item__reason">{{ item.result }}</p>
+              <p class="record-item__symptoms">{{ item.symptoms || '（无提问）' }}</p>
+              <p class="record-item__reason">{{ item.result || '' }}</p>
               <div class="record-item__actions">
-                <button class="link-btn link-btn--danger" @click="removeDiagnosis(item)">删除</button>
+                <span class="record-item__count">{{ (item.messages || []).length }} 条消息</span>
+                <button class="link-btn link-btn--danger" @click.stop="removeDiagnosis(item)">删除</button>
               </div>
             </div>
           </div>
@@ -172,12 +178,18 @@
             <p class="empty__text">暂无常用科室</p>
           </div>
           <div v-else class="dept-list">
-            <div v-for="dept in commonDepartments" :key="dept.id || dept.name" class="dept-item">
+            <button
+              v-for="dept in commonDepartments"
+              :key="dept.id || dept.name"
+              class="dept-item dept-item--clickable"
+              @click="goDept(dept)"
+            >
               <div class="dept-item__info">
                 <span class="dept-item__name">{{ dept.name }}</span>
                 <span class="dept-item__count">使用 {{ dept.count || 1 }} 次</span>
               </div>
-            </div>
+              <span class="dept-item__arrow">→</span>
+            </button>
           </div>
         </div>
       </div>
@@ -192,6 +204,26 @@
     </section>
 
     <input ref="importInput" type="file" accept=".json,application/json" class="hidden-file" @change="handleImport" />
+
+    <!-- 官方渠道 -->
+    <section class="official-card">
+      <div class="official-card__head">
+        <h3 class="official-card__title">官方渠道</h3>
+        <span class="official-card__tag">医院官方</span>
+      </div>
+      <a
+        class="official-card__link"
+        href="https://kouqiang.tongji.edu.cn/"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        同济大学附属口腔医院官网
+        <span class="official-card__arrow">↗</span>
+      </a>
+      <p class="official-card__note">
+        预约、挂号、停诊等信息请以医院官方渠道为准；本平台为第三方导诊助手，不能替代医院官方服务。
+      </p>
+    </section>
   </div>
 </template>
 
@@ -262,7 +294,15 @@ function formatTime(timestamp) {
 }
 
 function editProfile() {
-  router.push('/auth');
+  router.push('/profile/edit');
+}
+
+function openSession(item) {
+  router.push(`/profile/consultation/${item.id}`);
+}
+
+function goDept(dept) {
+  router.push({ path: '/navigation', query: { dept: dept.name } });
 }
 
 function addMedicalRecord() {
@@ -725,10 +765,16 @@ async function logout() {
 
 .record-item__actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--line-soft);
+}
+
+.record-item__count {
+  font-size: 12px;
+  color: var(--ink-4);
 }
 
 .link-btn {
@@ -852,6 +898,17 @@ async function logout() {
   transition: all var(--dur) var(--ease);
 }
 
+.dept-item--clickable {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dept-item__arrow {
+  color: var(--ink-4);
+  font-size: 16px;
+}
+
 .dept-item:hover {
   border-color: var(--brand-line);
   background: var(--brand-tint);
@@ -890,6 +947,61 @@ async function logout() {
 
 .hidden-file {
   display: none;
+}
+
+.official-card {
+  margin-top: 18px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 18px 20px;
+}
+
+.official-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.official-card__title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.official-card__tag {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--brand-tint);
+  color: var(--brand-deep);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.official-card__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--brand-deep);
+}
+
+.official-card__link:hover {
+  text-decoration: underline;
+}
+
+.official-card__arrow {
+  font-size: 13px;
+}
+
+.official-card__note {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--ink-4);
+  line-height: 1.7;
 }
 
 .account-btn {
