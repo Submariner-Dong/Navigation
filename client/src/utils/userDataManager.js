@@ -295,8 +295,18 @@ function getFavoriteArticles() {
   return loadUserData().preferences.favoriteArticles;
 }
 
+const INVALID_DEPARTMENTS = new Set(['', '待定', '未知', '暂无', '未确定', '未明确']);
+
+function isValidDepartmentName(name) {
+  const s = String(name || '').trim();
+  return Boolean(s) && !INVALID_DEPARTMENTS.has(s);
+}
+
 function addCommonDepartment(department) {
+  if (!department || !isValidDepartmentName(department.name)) return false;
   const data = loadUserData();
+  department.name = String(department.name).trim();
+  department.id = department.id || department.name;
 
   const exists = data.preferences.commonDepartments.some(
     (item) => item.id === department.id || item.name === department.name
@@ -321,7 +331,7 @@ function addCommonDepartment(department) {
 }
 
 function getCommonDepartments() {
-  return loadUserData().preferences.commonDepartments;
+  return loadUserData().preferences.commonDepartments.filter((d) => isValidDepartmentName(d && d.name));
 }
 
 function removeCommonDepartment(departmentId) {
@@ -381,7 +391,7 @@ function getStatistics() {
     medicalRecordCount: data.medicalData.medicalRecords.length,
     favoriteArticleCount: data.preferences.favoriteArticles.length,
     favoriteHospitalCount: data.preferences.favoriteHospitals.length,
-    commonDepartmentCount: data.preferences.commonDepartments.length,
+    commonDepartmentCount: data.preferences.commonDepartments.filter((d) => isValidDepartmentName(d && d.name)).length,
     watchedVideoCount: data.preferences.watchedVideos.length
   };
 }

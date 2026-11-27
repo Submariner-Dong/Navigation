@@ -153,6 +153,20 @@ npm run questions:export -- --days 7 --format csv
 
 ---
 
+## 本地转写进度
+
+后台跑 large-v3 转写时，启动监控并打开进度页：
+
+```bash
+cd server
+node scripts/watch-transcribe.js
+```
+
+浏览器访问 `http://localhost:3001/#/progress`，可以看到当前文件、单段进度、已用时间和预计剩余。  
+监控脚本默认读取本机临时目录的转写日志，可用 `TRANSCRIBE_LOG` / `TRANSCRIBE_OUT` 覆盖。
+
+---
+
 ## 分享二维码
 
 打开 `http://localhost:3001/#/qr`，填写对外地址后下载/打印二维码。  

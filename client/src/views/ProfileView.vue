@@ -101,7 +101,7 @@
             >
               <div class="record-item__head">
                 <span class="tag tag--blue">
-                  {{ item.type === 'expert' ? `专家咨询 · ${item.doctorName || '专家'}` : (item.department || '待分诊') }}
+                  {{ item.type === 'expert' ? `专家咨询 · ${item.doctorName || '专家'}` : displayDept(item.department) }}
                 </span>
                 <span class="record-item__time">{{ formatTime(item.updatedAt || item.timestamp) }}</span>
               </div>
@@ -274,7 +274,9 @@ function loadAll() {
   diagnosisList.value = data.medicalData.aiDiagnosisHistory.slice(0, 30);
   medicalRecords.value = data.medicalData.medicalRecords;
   favoriteArticles.value = data.preferences.favoriteArticles;
-  commonDepartments.value = data.preferences.commonDepartments;
+  commonDepartments.value = (data.preferences.commonDepartments || []).filter(
+    (d) => d && d.name && !['待定', '未知', '暂无', '未确定', '未明确'].includes(String(d.name).trim())
+  );
 }
 
 onMounted(loadAll);
@@ -303,6 +305,11 @@ function openSession(item) {
 
 function goDept(dept) {
   router.push({ path: '/navigation', query: { dept: dept.name } });
+}
+
+function displayDept(name) {
+  const s = String(name || '').trim();
+  return ['', '待定', '未知', '暂无', '未确定', '未明确'].includes(s) ? '待分诊' : s;
 }
 
 function addMedicalRecord() {
@@ -949,10 +956,27 @@ async function logout() {
   display: none;
 }
 
+/* 移动端底部导航会盖住官方渠道，额外留出安全距离 */
+.page.profile {
+  padding-bottom: calc(var(--nav-height) + 150px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) {
+  .page.profile {
+    padding-bottom: 56px;
+  }
+}
+
+@media (max-width: 767px) {
+  .official-card {
+    margin-bottom: 96px;
+  }
+}
+
 .official-card {
   margin-top: 18px;
-  background: #fff;
-  border: 1px solid var(--line);
+  margin-bottom: 8px;
+  background: #fff;  border: 1px solid var(--line);
   border-radius: var(--r-lg);
   padding: 18px 20px;
 }

@@ -18,6 +18,7 @@ const QRCode = require('qrcode');
 
 const aiRouter = require('./routes/ai');
 const adminRouter = require('./routes/admin');
+const progressRouter = require('./routes/progress');
 const llm = require('./services/llm');
 const rag = require('./services/rag');
 
@@ -119,6 +120,9 @@ app.use('/api/ai', aiRouter);
 
 // ===== 数据后台（需要 ADMIN_TOKEN）=====
 app.use('/api/admin', adminRouter);
+
+// ===== 本地转写进度 =====
+app.use('/api', progressRouter);
 
 // ===== 前端静态资源（构建后单进程部署） =====
 const hasClient = fs.existsSync(path.join(CLIENT_DIST, 'index.html'));

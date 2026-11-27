@@ -127,7 +127,7 @@
     </main>
 
     <!-- 推荐科室（分诊模式） -->
-    <div v-if="chatMode === 'diagnosis' && recommendedDepartment" class="recommend-bar">
+    <div v-if="showRecommendBar" class="recommend-bar">
       <div class="recommend-bar__info">
         <span class="recommend-bar__label">推荐科室</span>
         <span class="recommend-bar__dept">{{ recommendedDepartment }}</span>
@@ -249,6 +249,17 @@ const SYSTEM_PROMPT = `你是一个专业的口腔医疗AI分诊助手。请根�
 
 const inputPlaceholder = computed(() =>
   chatMode.value === 'expert' ? '向专家提问（请勿输入姓名/电话）' : '请描述症状（请勿输入姓名/电话）'
+);
+
+const INVALID_DEPARTMENTS = new Set(['', '待定', '未知', '暂无', '未确定', '未明确']);
+
+function normalizeDepartment(name) {
+  const s = String(name || '').trim();
+  return INVALID_DEPARTMENTS.has(s) ? '' : s;
+}
+
+const showRecommendBar = computed(
+  () => chatMode.value === 'diagnosis' && Boolean(normalizeDepartment(recommendedDepartment.value))
 );
 
 // ===== 生命周期 =====
@@ -425,21 +436,19 @@ async function sendDiagnosisMessage() {
 
     addMessage(fullResponse.trim(), 'ai');
 
-    if (parsed.department) {
-      recommendedDepartment.value = parsed.department;
-    }
+    recommendedDepartment.value = normalizeDepartment(parsed.department);
 
     // 保存到当前会话（同一会话多轮问答只保留一条记录）
     syncSession({
-      department: parsed.department,
+      department: recommendedDepartment.value,
       severity: parsed.severity,
       suggestions: parsed.suggestions || []
     });
 
-    if (parsed.department) {
+    if (recommendedDepartment.value) {
       UserDataManager.addCommonDepartment({
-        id: parsed.department,
-        name: parsed.department,
+        id: recommendedDepartment.value,
+        name: recommendedDepartment.value,
         timestamp: new Date().toISOString()
       });
     }
@@ -458,8 +467,8 @@ async function sendDiagnosisMessage() {
     // 降级：本地关键词匹配
     const fallback = localFallback(text);
     addMessage(fallback.reason, 'ai');
-    recommendedDepartment.value = fallback.department;
-    syncSession({ department: fallback.department });
+    recommendedDepartment.value = normalizeDepartment(fallback.department);
+    syncSession({ department: recommendedDepartment.value });
   } finally {
     loading.value = false;
   }
@@ -486,7 +495,7 @@ function parseAIResponse(content) {
     if (jsonMatch) {
       const result = JSON.parse(jsonMatch[0]);
       return {
-        department: result.department || '口腔颌面外科',
+        department: normalizeDepartment(result.department),
         reason: result.reason || '建议您前往口腔科进行详细检查',
         severity: result.severity || 'mild',
         suggestions: result.suggestions || []
@@ -496,25 +505,9 @@ function parseAIResponse(content) {
     console.warn('解析 AI 响应失败:', e);
   }
 
-  // 文本分析降级
-  const departmentKeywords = {
-    牙体牙髓: '牙体牙髓病科',
-    牙周: '牙周科',
-    颌面外科: '口腔颌面外科',
-    正畸: '正畸科',
-    儿童: '儿童口腔科',
-    修复: '口腔修复科',
-    种植: '口腔种植科',
-    黏膜: '口腔黏膜科'
-  };
-
-  for (const [keyword, department] of Object.entries(departmentKeywords)) {
-    if (content.includes(keyword)) {
-      return { department, reason: content, severity: 'mild', suggestions: [] };
-    }
-  }
-
-  return { department: '口腔颌面外科', reason: content, severity: 'mild', suggestions: [] };
+  // 模型没有返回 JSON 时，不根据普通文本里的“儿童”“种植”等词强行推荐科室，
+  // 否则“你好”这类话也会因为提示语里出现“儿童口腔科”而被误推荐。
+  return { department: '', reason: content, severity: 'mild', suggestions: [] };
 }
 
 // 本地关键词降级分析
@@ -554,7 +547,7 @@ function localFallback(symptoms) {
 
 // 保存问诊记录
 function saveRecommendedDept() {
-  if (!recommendedDepartment.value) return;
+  if (!normalizeDepartment(recommendedDepartment.value)) return;
   UserDataManager.addCommonDepartment({
     id: recommendedDepartment.value,
     name: recommendedDepartment.value,
@@ -564,7 +557,7 @@ function saveRecommendedDept() {
 }
 
 function goNavigation() {
-  if (!recommendedDepartment.value) return;
+  if (!normalizeDepartment(recommendedDepartment.value)) return;
   router.push({ path: '/navigation', query: { dept: recommendedDepartment.value } });
 }
 

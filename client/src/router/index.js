@@ -68,6 +68,12 @@ const routes = [
     meta: { title: '数据后台', admin: true }
   },
   {
+    path: '/progress',
+    name: 'progress',
+    component: () => import('@/views/TranscribeProgressView.vue'),
+    meta: { title: '转写进度', admin: true }
+  },
+  {
     path: '/profile/record/new',
     name: 'medical-record-new',
     component: () => import('@/views/MedicalRecordView.vue'),
