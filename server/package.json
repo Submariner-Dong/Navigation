@@ -1,0 +1,21 @@
+{
+  "name": "qingya-web-server",
+  "version": "1.0.0",
+  "description": "青芽智医网站后端服务 - AI 接口安全代理",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "ingest": "node scripts/ingest.js",
+    "kb:stats": "node -e \"const r=require('./services/rag');r.init();console.log(r.getStats())\"",
+    "questions:report": "node scripts/questions-report.js",
+    "questions:export": "node scripts/questions-export.js"
+  },
+  "dependencies": {
+    "axios": "^1.7.9",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4"
+  }
+}

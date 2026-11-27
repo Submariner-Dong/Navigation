@@ -1,0 +1,20 @@
+{
+  "name": "青芽齿间 · 同济大学附属口腔医院智能导诊助手",
+  "short_name": "青芽齿间",
+  "description": "AI 智能分诊、专家数字分身、院内导航与口腔健康科普",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#10b981",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "sizes": "192x192 512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

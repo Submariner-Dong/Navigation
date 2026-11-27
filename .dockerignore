@@ -1,0 +1,10 @@
+node_modules
+client/node_modules
+server/node_modules
+client/dist
+.git
+.gitignore
+*.log
+server/.env
+server/data
+server/.npm-cache

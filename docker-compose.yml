@@ -1,0 +1,19 @@
+services:
+  qingya-web:
+    build: .
+    container_name: qingya-web
+    ports:
+      - "3001:3001"
+    env_file:
+      - ./server/.env
+    environment:
+      - PORT=3001
+    volumes:
+      # 知识库只读挂载：改完资料后重启容器即可
+      - ./server/knowledge:/app/server/knowledge:ro
+      # 会话/索引持久化
+      - qingya-data:/app/server/data
+    restart: unless-stopped
+
+volumes:
+  qingya-data:

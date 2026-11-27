@@ -1,0 +1,23 @@
+# 依赖
+node_modules/
+
+# 环境变量（含密钥，禁止提交）
+server/.env
+
+# 构建产物
+client/dist/
+
+# 运行时数据（知识库索引、会话）
+server/data/
+
+# npm 缓存（本地安装时可能生成）
+.npm-cache/
+
+# 日志
+*.log
+npm-debug.log*
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
